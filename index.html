@@ -6,16 +6,72 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#07090f" />
+    <meta
+      name="description"
+      content="DARKLINE — A precision spatial-memory stealth puzzle. Memorize the lasers, draw your path in total blackout, and graze past danger for maximum multiplier."
+    />
+    <meta name="theme-color" content="#05070e" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="DARKLINE" />
+
+    <!-- Open Graph / Social Preview -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="DARKLINE — Precision Blackout Stealth Puzzle" />
+    <meta
+      property="og:description"
+      content="Memorize the lasers. Draw in total blackout. Graze for maximum multiplier."
+    />
+    <meta property="og:image" content="./icons/icon-512.png" />
+    <meta property="og:image:alt" content="DARKLINE Emblem" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="DARKLINE — Precision Blackout Stealth Puzzle" />
+    <meta
+      name="twitter:description"
+      content="Memorize the lasers. Draw in total blackout. Graze for maximum multiplier."
+    />
+    <meta name="twitter:image" content="./icons/icon-512.png" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&family=Vazirmatn:wght@400;500;600;700;800;900&display=swap"
+      rel="stylesheet"
+    />
+
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="./icons/icon-192.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
     <title>DARKLINE</title>
   </head>
   <body>
+    <noscript>
+      <div
+        style="
+          min-height: 100vh;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          padding: 24px;
+          text-align: center;
+          background: #05070e;
+          color: #f1f5f9;
+          font-family: system-ui, sans-serif;
+          gap: 12px;
+        "
+      >
+        <h1 style="margin: 0; letter-spacing: 0.08em;">DARKLINE</h1>
+        <p style="margin: 0; color: #94a3b8;">
+          JavaScript is required to run DARKLINE. Please enable JavaScript in your browser.
+        </p>
+        <p dir="rtl" style="margin: 0; color: #94a3b8;">
+          برای اجرای بازی دارک‌لاین باید جاوااسکریپت در مرورگر شما فعال باشد.
+        </p>
+      </div>
+    </noscript>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

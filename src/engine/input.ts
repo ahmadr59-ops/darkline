@@ -26,6 +26,9 @@ export class InputController {
   private activeIsTouch = false;
   private lastRawFingerLogical: Vec2 | null = null;
   private lastOffsetTipLogical: Vec2 | null = null;
+  private lastSampleTip: Vec2 | null = null;
+  private lastSampleTimeMs = 0;
+  private lastVelocity: Vec2 = { x: 0, y: 0 };
   private disposed = false;
 
   constructor(canvas: HTMLCanvasElement, callbacks: InputCallbacks) {
@@ -57,11 +60,18 @@ export class InputController {
     };
   }
 
+  public getLastVelocity(): Vec2 {
+    return this.lastVelocity;
+  }
+
   public resetActivePointer(): void {
     this.activePointerId = null;
     this.activeIsTouch = false;
     this.lastRawFingerLogical = null;
     this.lastOffsetTipLogical = null;
+    this.lastSampleTip = null;
+    this.lastSampleTimeMs = 0;
+    this.lastVelocity = { x: 0, y: 0 };
   }
 
   public dispose(): void {
@@ -102,6 +112,9 @@ export class InputController {
     }
 
     const raw = this.toLogical(e.clientX, e.clientY, false);
+    this.lastSampleTip = raw;
+    this.lastSampleTimeMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    this.lastVelocity = { x: 0, y: 0 };
     // Start grab checks direct finger position on spawn/anchor; drawing uses offset tip
     if (this.activeIsTouch) {
       this.lastRawFingerLogical = raw;
@@ -121,6 +134,16 @@ export class InputController {
     for (const sample of eventsToProcess) {
       const raw = this.toLogical(sample.clientX, sample.clientY, false);
       const tip = this.toLogical(sample.clientX, sample.clientY, this.activeIsTouch);
+      const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (this.lastSampleTip) {
+        const dtSec = Math.max(0.004, (nowMs - this.lastSampleTimeMs) / 1000);
+        this.lastVelocity = {
+          x: (tip.x - this.lastSampleTip.x) / dtSec,
+          y: (tip.y - this.lastSampleTip.y) / dtSec,
+        };
+      }
+      this.lastSampleTip = tip;
+      this.lastSampleTimeMs = nowMs;
       if (this.activeIsTouch) {
         this.lastRawFingerLogical = raw;
         this.lastOffsetTipLogical = tip;

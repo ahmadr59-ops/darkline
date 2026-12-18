@@ -1,13 +1,9 @@
-import { ACHIEVEMENTS } from './config/achievements.data';
 import { BALANCE } from './config/balance.config';
-import { CHAPTER_META } from './config/campaigns.data';
-import { COSMETICS } from './config/cosmetics.data';
+import { COSMETIC_VISUAL_META } from './config/cosmetics.data';
 import { generateDailyVault } from './core/generator/daily-generator';
 import { generateEndlessVault, getCampaignLevels } from './core/generator/level-generator';
 import {
   applyRoomResultToSave,
-  computeMasteryRank,
-  countTotalCampaignStars,
   createSessionGoals,
   purchaseOrEquipCosmetic,
   updateSessionGoals,
@@ -43,8 +39,14 @@ import {
 } from './services/share.adapter';
 import { SaveManager } from './services/storage.adapter';
 import { LocalTimeService } from './services/time.adapter';
+import { ChaptersModalView } from './ui/chapters-modal';
 import { ErrorBoundaryView } from './ui/error-boundary';
+import { GearModalView } from './ui/gear-modal';
+import { HudView } from './ui/hud-view';
+import { MenuView } from './ui/menu-view';
+import { ResultsView } from './ui/results-view';
 import { SettingsModalView } from './ui/settings-modal';
+import { buildShellMarkup } from './ui/shell-template';
 
 function requireEl<T extends Element>(root: ParentNode, selector: string): T {
   const el = root.querySelector<T>(selector);
@@ -73,6 +75,11 @@ export class GameApp {
   private readonly input: InputController;
   private readonly loop: FixedTimestepLoop;
 
+  private readonly hudView: HudView;
+  private readonly menuView: MenuView;
+  private readonly chaptersModal: ChaptersModalView;
+  private readonly gearModal: GearModalView;
+  private readonly resultsView: ResultsView;
   private readonly settingsModal: SettingsModalView;
   private readonly errorBoundary: ErrorBoundaryView;
 
@@ -89,16 +96,11 @@ export class GameApp {
 
   private retryUnlockTimer: number | null = null;
   private toastTimer: number | null = null;
+  private drawSparkCounter = 0;
   private disposed = false;
 
   // Cached DOM references
   private readonly canvas: HTMLCanvasElement;
-  private readonly hudRoom: HTMLElement;
-  private readonly hudCharges: HTMLElement;
-  private readonly hudLives: HTMLElement;
-  private readonly fuseWrap: HTMLElement;
-  private readonly fuseFill: HTMLElement;
-  private readonly fuseMult: HTMLElement;
   private readonly btnSound: HTMLButtonElement;
   private readonly btnHaptics: HTMLButtonElement;
   private readonly btnPause: HTMLButtonElement;
@@ -112,23 +114,6 @@ export class GameApp {
   private readonly screenClear: HTMLElement;
   private readonly screenEndlessChoice: HTMLElement;
 
-  private readonly menuStats: HTMLElement;
-  private readonly btnDaily: HTMLButtonElement;
-  private readonly btnEndless: HTMLButtonElement;
-  private readonly chapterTabs: HTMLElement;
-  private readonly vaultGrid: HTMLElement;
-  private readonly gearRank: HTMLElement;
-  private readonly gearList: HTMLElement;
-
-  private readonly failTitle: HTMLElement;
-  private readonly failSub: HTMLElement;
-  private readonly btnAssist: HTMLButtonElement;
-  private readonly clearTitle: HTMLElement;
-  private readonly clearStars: HTMLElement;
-  private readonly phantomBadge: HTMLElement;
-  private readonly scoreLines: HTMLElement;
-  private readonly nextBtn: HTMLButtonElement;
-  private readonly endlessSummary: HTMLElement;
   private readonly toastEl: HTMLElement;
 
   constructor(root: HTMLElement) {
@@ -172,16 +157,9 @@ export class GameApp {
       height: typeof window !== 'undefined' ? window.innerHeight : 700,
     };
 
-    this.renderShellMarkup();
+    this.root.innerHTML = buildShellMarkup();
 
     this.canvas = requireEl<HTMLCanvasElement>(root, '.game-canvas');
-    this.hudRoom = requireEl<HTMLElement>(root, '[data-hud-room]');
-    this.hudCharges = requireEl<HTMLElement>(root, '[data-hud-charges]');
-    this.hudLives = requireEl<HTMLElement>(root, '[data-hud-lives]');
-    this.fuseWrap = requireEl<HTMLElement>(root, '[data-fuse-wrap]');
-    this.fuseFill = requireEl<HTMLElement>(root, '[data-fuse-fill]');
-    this.fuseMult = requireEl<HTMLElement>(root, '[data-fuse-mult]');
-
     this.btnSound = requireEl<HTMLButtonElement>(root, '[data-btn-sound]');
     this.btnHaptics = requireEl<HTMLButtonElement>(root, '[data-btn-haptics]');
     this.btnPause = requireEl<HTMLButtonElement>(root, '[data-btn-pause]');
@@ -194,26 +172,13 @@ export class GameApp {
     this.screenFail = requireEl<HTMLElement>(root, '[data-screen="fail"]');
     this.screenClear = requireEl<HTMLElement>(root, '[data-screen="clear"]');
     this.screenEndlessChoice = requireEl<HTMLElement>(root, '[data-screen="endless-choice"]');
-
-    this.menuStats = requireEl<HTMLElement>(root, '[data-menu-stats]');
-    this.btnDaily = requireEl<HTMLButtonElement>(root, '[data-action="play-daily"]');
-    this.btnEndless = requireEl<HTMLButtonElement>(root, '[data-action="play-endless"]');
-    this.chapterTabs = requireEl<HTMLElement>(root, '[data-chapter-tabs]');
-    this.vaultGrid = requireEl<HTMLElement>(root, '[data-vault-grid]');
-    this.gearRank = requireEl<HTMLElement>(root, '[data-gear-rank]');
-    this.gearList = requireEl<HTMLElement>(root, '[data-gear-list]');
-
-    this.failTitle = requireEl<HTMLElement>(root, '[data-fail-title]');
-    this.failSub = requireEl<HTMLElement>(root, '[data-fail-sub]');
-    this.btnAssist = requireEl<HTMLButtonElement>(root, '[data-action="activate-assist"]');
-    this.clearTitle = requireEl<HTMLElement>(root, '[data-clear-title]');
-    this.clearStars = requireEl<HTMLElement>(root, '[data-clear-stars]');
-    this.phantomBadge = requireEl<HTMLElement>(root, '[data-phantom-badge]');
-    this.scoreLines = requireEl<HTMLElement>(root, '[data-score-lines]');
-    this.nextBtn = requireEl<HTMLButtonElement>(root, '[data-action="next"]');
-    this.endlessSummary = requireEl<HTMLElement>(root, '[data-endless-summary]');
     this.toastEl = requireEl<HTMLElement>(root, '[data-toast]');
 
+    this.hudView = new HudView(root);
+    this.menuView = new MenuView(root);
+    this.chaptersModal = new ChaptersModalView(root);
+    this.gearModal = new GearModalView(root);
+    this.resultsView = new ResultsView(root);
     this.settingsModal = new SettingsModalView(this.screenSettings);
     this.errorBoundary = new ErrorBoundaryView(
       requireEl<HTMLElement>(root, '[data-system-banner]'),
@@ -233,44 +198,76 @@ export class GameApp {
       onStateChange: (from, to) => this.handleStateTransition(from, to),
       onPeekFlash: () => {
         this.audio.playPeekFlash();
-        this.haptics.tap();
+        this.haptics.peek();
         this.feedback.setBlackout(false);
+        this.feedback.pulseZoom(0.01);
         this.feedback.triggerFlash('#7df9ff', 0.25);
       },
-      onDrawSample: () => this.audio.playDrawTick(),
+      onDrawSample: (pt) => {
+        this.audio.playDrawTick();
+        this.drawSparkCounter += 1;
+        if (this.drawSparkCounter % 3 === 0) {
+          const vel = this.input.getLastVelocity();
+          const sparkColor =
+            COSMETIC_VISUAL_META[this.saveData.cosmetics.equippedTrailId]?.sparkColor ?? '#7df9ff';
+          this.particles.spawnDrawSpark(pt, vel.x, vel.y, sparkColor);
+        }
+      },
       onPortalDrawWarp: (_id, from, to) => {
         this.audio.playPortalWarp();
-        this.particles.spawnVaultClear(from);
-        this.particles.spawnVaultClear(to);
-        this.haptics.tap();
+        this.particles.spawnPortalRing(from, false);
+        this.particles.spawnPortalRing(to, true);
+        this.feedback.pulseZoom(0.014);
+        this.haptics.portal();
       },
       onSwitchTriggered: (_id, pos) => {
         this.audio.playSwitchUnlock();
-        this.particles.spawnDiamondBurst(pos);
+        this.particles.spawnSwitchBurst(pos);
+        this.feedback.pulseZoom(0.012);
         this.particles.spawnPopup(pos.x, pos.y - 16, 'UNLOCKED', '#34d399', 0.95);
-        this.haptics.tap();
+        this.haptics.switchUnlock();
       },
       onPortalWarp: (_id, from, to) => {
         this.audio.playPortalWarp();
-        this.particles.spawnVaultClear(from);
-        this.particles.spawnVaultClear(to);
+        this.particles.spawnPortalRing(from, false);
+        this.particles.spawnPortalRing(to, true);
+        this.feedback.pulseZoom(0.016);
+        this.haptics.portal();
       },
       onDiamondCollected: (_id, pos, count) => {
         this.particles.spawnDiamondBurst(pos);
+        this.feedback.pulseZoom(0.01);
         this.audio.playDiamond(count - 1);
         this.haptics.diamond();
       },
       onGraze: (event) => {
         const cfg = BALANCE.graze[event.tier];
-        this.particles.spawnGrazeSparks(event.point, event.tier);
-        this.feedback.addShake(cfg.shake);
-        if (cfg.hitstopMs > 0 && !this.saveData.settings.reducedMotion) {
-          this.loop.triggerHitstop(cfg.hitstopMs);
+        const snap = this.session.getSnapshot();
+        const dx = snap.thiefPos.x - event.point.x;
+        const dy = snap.thiefPos.y - event.point.y;
+        this.particles.spawnGrazeSparks(event.point, event.tier, dx, dy);
+
+        const trauma = event.tier === 'PHANTOM' ? 0.68 : event.tier === 'RAZOR' ? 0.45 : 0.24;
+        this.feedback.addDirectionalImpact(dx, dy, trauma);
+        this.feedback.pulseZoom(
+          event.tier === 'PHANTOM' ? 0.018 : event.tier === 'RAZOR' ? 0.01 : 0.004,
+        );
+
+        const hitstopMs =
+          event.tier === 'PHANTOM'
+            ? cfg.hitstopMs
+            : event.tier === 'RAZOR'
+              ? cfg.hitstopMs
+              : 14;
+        if (hitstopMs > 0 && !this.saveData.settings.reducedMotion) {
+          this.loop.triggerHitstop(hitstopMs);
         }
         if (event.tier === 'PHANTOM') {
           this.feedback.triggerFlash('#ffd166', 0.22);
+        } else if (event.tier === 'RAZOR') {
+          this.feedback.triggerFlash('#00f5d4', 0.12);
         }
-        this.audio.playGraze(event.tier, this.session.getSnapshot().grazeEvents.length);
+        this.audio.playGraze(event.tier, snap.grazeEvents.length);
         this.haptics.graze(event.tier);
       },
       onSimulationComplete: (result) => this.handleSimulationComplete(result),
@@ -319,6 +316,7 @@ export class GameApp {
       onRender: (frameDtSec) => {
         this.particles.update(frameDtSec);
         const snap = this.session.getSnapshot();
+        this.updateDiegeticAndCamera(snap);
         const fb = this.feedback.update(frameDtSec);
         this.renderer.render(
           snap,
@@ -327,7 +325,7 @@ export class GameApp {
           this.input.getTouchDebugIndicator(),
           frameDtSec,
         );
-        this.syncHud(snap);
+        this.hudView.sync(snap, this.i18n);
       },
     });
 
@@ -402,133 +400,6 @@ export class GameApp {
     window.removeEventListener('online', this.handleNetworkChange);
     window.removeEventListener('offline', this.handleNetworkChange);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
-  }
-
-  private renderShellMarkup(): void {
-    this.root.innerHTML = `
-      <div class="stage-wrap">
-        <canvas class="game-canvas" aria-label="DARKLINE Playfield"></canvas>
-
-        <header class="hud-top">
-          <div class="hud-pill">
-            <span data-hud-room></span>
-            <span aria-hidden="true">•</span>
-            <div class="charges-row" data-hud-charges></div>
-            <span data-hud-lives class="hidden"></span>
-          </div>
-          <div class="hud-actions">
-            <button type="button" class="icon-btn" data-btn-sound>🔊</button>
-            <button type="button" class="icon-btn" data-btn-haptics>📳</button>
-            <button type="button" class="icon-btn" data-btn-pause>❚❚</button>
-          </div>
-        </header>
-
-        <div class="fuse-wrap" data-fuse-wrap>
-          <div class="fuse-track">
-            <div class="fuse-fill" data-fuse-fill></div>
-          </div>
-          <span class="fuse-mult" data-fuse-mult>2.0x</span>
-        </div>
-
-        <section class="overlay" data-screen="menu">
-          <div class="card">
-            <h1 class="title-logo" data-i18n="appTitle"></h1>
-            <p class="subtitle" data-i18n="subtitle"></p>
-            <div class="stats-bar" data-menu-stats></div>
-            <div class="btn-stack">
-              <button type="button" class="btn-primary" data-action="play-campaign" data-i18n="menu.continueCampaign"></button>
-              <button type="button" class="btn-secondary" data-action="open-chapters" data-i18n="menu.selectVault"></button>
-              <button type="button" class="btn-primary gold" data-action="play-daily"></button>
-              <button type="button" class="btn-secondary" data-action="play-endless"></button>
-              <div class="btn-row">
-                <button type="button" class="btn-secondary" data-action="open-gear" data-i18n="menu.gearAndTrophies"></button>
-                <button type="button" class="btn-secondary" data-action="open-settings" data-i18n="menu.settings"></button>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section class="overlay hidden" data-screen="chapters">
-          <div class="card">
-            <h2 class="result-title" data-i18n="chapters.title"></h2>
-            <div class="btn-row" style="grid-template-columns: repeat(3, 1fr); margin-bottom: 8px;" data-chapter-tabs></div>
-            <div class="vault-grid" data-vault-grid></div>
-            <button type="button" class="btn-secondary" data-action="close-modal" data-i18n="common.back"></button>
-          </div>
-        </section>
-
-        <section class="overlay hidden" data-screen="gear">
-          <div class="card">
-            <h2 class="result-title" data-i18n="gear.title"></h2>
-            <div class="stats-bar" data-gear-rank></div>
-            <div class="btn-row" style="margin-bottom:8px;">
-              <button type="button" class="btn-secondary" data-gear-tab="cosmetics" data-i18n="gear.cosmeticsTab"></button>
-              <button type="button" class="btn-secondary" data-gear-tab="trophies" data-i18n="gear.trophiesTab"></button>
-            </div>
-            <div class="list-scroll" data-gear-list></div>
-            <button type="button" class="btn-secondary" data-action="close-modal" data-i18n="common.back"></button>
-          </div>
-        </section>
-
-        <section class="overlay hidden" data-screen="settings"></section>
-
-        <section class="overlay hidden" data-screen="pause">
-          <div class="card">
-            <h2 class="result-title" data-i18n="pause.title"></h2>
-            <p class="subtitle" data-i18n="pause.sub"></p>
-            <div class="btn-stack">
-              <button type="button" class="btn-primary" data-action="resume" data-i18n="pause.resume"></button>
-              <button type="button" class="btn-secondary" data-action="retry" data-i18n="pause.retry"></button>
-              <button type="button" class="btn-secondary" data-action="menu" data-i18n="common.mainMenu"></button>
-            </div>
-          </div>
-        </section>
-
-        <section class="overlay bottom-sheet hidden" data-screen="fail">
-          <div class="card">
-            <h2 class="result-title fail" data-fail-title></h2>
-            <p class="subtitle" data-fail-sub></p>
-            <div class="btn-stack">
-              <button type="button" class="btn-primary danger" data-action="retry" data-i18n="fail.retry"></button>
-              <button type="button" class="btn-secondary hidden" data-action="activate-assist" data-i18n="fail.assistBtn"></button>
-              <button type="button" class="btn-secondary" data-action="menu" data-i18n="common.mainMenu"></button>
-            </div>
-          </div>
-        </section>
-
-        <section class="overlay bottom-sheet hidden" data-screen="clear">
-          <div class="card">
-            <h2 class="result-title win" data-clear-title></h2>
-            <div class="stars-row" data-clear-stars>★★★</div>
-            <div class="phantom-badge hidden" data-phantom-badge data-i18n="clear.phantomBadge"></div>
-            <div class="score-lines" data-score-lines></div>
-            <div class="btn-stack">
-              <button type="button" class="btn-primary" data-action="next"></button>
-              <div class="btn-row">
-                <button type="button" class="btn-secondary" data-action="share-card" data-i18n="clear.sharePng"></button>
-                <button type="button" class="btn-secondary" data-action="copy-ghost" data-i18n="clear.copyGhost"></button>
-              </div>
-              <button type="button" class="btn-secondary" data-action="retry" data-i18n="clear.replayBetter"></button>
-              <button type="button" class="btn-secondary" data-action="menu" data-i18n="common.mainMenu"></button>
-            </div>
-          </div>
-        </section>
-
-        <section class="overlay hidden" data-screen="endless-choice">
-          <div class="card">
-            <h2 class="result-title win" data-i18n="endless.title"></h2>
-            <p class="subtitle" data-endless-summary></p>
-            <div class="btn-stack">
-              <button type="button" class="btn-primary gold" data-action="endless-extract" data-i18n="endless.extract"></button>
-              <button type="button" class="btn-primary" data-action="endless-deeper" data-i18n="endless.deeper"></button>
-            </div>
-          </div>
-        </section>
-
-        <div class="system-banner hidden" data-system-banner></div>
-        <div class="toast hidden" data-toast></div>
-      </div>
-    `;
   }
 
   private bindEvents(): void {
@@ -805,11 +676,62 @@ export class GameApp {
     this.syncOverlays();
   };
 
-  private handleStateTransition(_from: GameState, to: GameState): void {
+  private updateDiegeticAndCamera(snap: ReturnType<SessionController['getSnapshot']>): void {
+    if (snap.state === 'PLAYBACK') {
+      const leadX = (200 - snap.thiefPos.x) * 0.045;
+      const leadY = (350 - snap.thiefPos.y) * 0.032;
+      const comboZoom = Math.min(0.016, snap.grazeEvents.length * 0.005);
+      this.feedback.setCameraTarget(leadX, leadY, 1.012 + comboZoom);
+      this.feedback.setDiegeticTension(
+        snap.grazeEvents.length >= 2 ? '#ffd166' : '#00f5d4',
+        snap.grazeEvents.length >= 2 ? 0.22 : 0.1,
+      );
+      this.audio.setAmbientTension(0.45 + Math.min(0.55, snap.grazeEvents.length * 0.18), false);
+      return;
+    }
+
+    if (snap.state === 'ROOM_CLEAR') {
+      this.feedback.setCameraTarget(0, 0, 1.022);
+      this.feedback.setDiegeticTension('#00f5d4', 0.24);
+      this.audio.setAmbientTension(0.35, false);
+      return;
+    }
+
+    if (snap.state === 'RUN_FAILED') {
+      this.feedback.setCameraTarget(0, 0, 0.99);
+      this.feedback.setDiegeticTension('#ff3366', 0.3);
+      this.audio.setAmbientTension(0.15, false);
+      return;
+    }
+
+    // SCAN, BLACKOUT_DRAW, PEEK_FLASH, MENU keep exact 1:1 coordinate framing
+    this.feedback.setCameraTarget(0, 0, 1);
+    if (snap.state === 'BLACKOUT_DRAW' || snap.state === 'PEEK_FLASH') {
+      this.audio.setAmbientTension(0.2, snap.state === 'BLACKOUT_DRAW');
+    } else if (snap.state === 'SCAN') {
+      this.audio.setAmbientTension(Math.max(0, Math.min(0.85, (1 - snap.fuseRatio) * 0.85)), false);
+    } else {
+      this.audio.setAmbientTension(0.05, false);
+    }
+
+    if (snap.state === 'SCAN' && snap.fuseRatio < 0.28) {
+      const urgency = (0.28 - snap.fuseRatio) / 0.28;
+      this.feedback.setDiegeticTension('#ff4d6d', 0.12 + urgency * 0.22);
+    } else {
+      this.feedback.setDiegeticTension(null, 0);
+    }
+  }
+
+  private handleStateTransition(from: GameState, to: GameState): void {
     if (to === 'BLACKOUT_DRAW') {
+      this.drawSparkCounter = 0;
       this.feedback.setBlackout(true);
       this.audio.playBlackoutOff();
-      this.haptics.blackout();
+      if (from === 'SCAN') {
+        this.haptics.drawStart();
+      } else {
+        this.haptics.blackout();
+      }
     } else if (to === 'PLAYBACK') {
       this.feedback.setBlackout(false);
       this.audio.playLightsOn();
@@ -850,7 +772,11 @@ export class GameApp {
 
     if (result.status === 'CLEARED') {
       this.particles.spawnVaultClear(snap.level.exit);
-      this.feedback.triggerFlash('#00f5d4', 0.22);
+      this.feedback.pulseZoom(0.02);
+      if (!this.saveData.settings.reducedMotion) {
+        this.loop.triggerHitstop(32);
+      }
+      this.feedback.triggerFlash('#00f5d4', 0.24);
       this.audio.playRoomClear();
       this.haptics.clear();
 
@@ -914,8 +840,16 @@ export class GameApp {
     } else {
       if (result.failPoint) {
         this.particles.spawnZapFailure(result.failPoint);
+        const dx = snap.level.spawn.x - result.failPoint.x;
+        const dy = snap.level.spawn.y - result.failPoint.y;
+        this.feedback.addDirectionalImpact(dx, dy, 0.92);
+      } else {
+        this.feedback.addShake(9);
       }
-      this.feedback.addShake(9);
+      this.feedback.pulseZoom(-0.016);
+      if (!this.saveData.settings.reducedMotion) {
+        this.loop.triggerHitstop(42);
+      }
       this.feedback.triggerFlash('#ff3366', 0.35);
       this.audio.playFailZap();
       this.haptics.fail();
@@ -945,20 +879,21 @@ export class GameApp {
   }
 
   private triggerInstantRetry(): void {
-    if (this.retryUnlockTimer !== null) window.clearTimeout(this.retryUnlockTimer);
+    if (this.retryUnlockTimer !== null) {
+      window.clearTimeout(this.retryUnlockTimer);
+      this.retryUnlockTimer = null;
+    }
     this.input.resetActivePointer();
     this.audio.playUiClick();
-    this.haptics.tap();
+    this.haptics.retry();
     this.analytics.track('vault_retry', { room: this.session.getCurrentLevel().id });
-    this.retryUnlockTimer = window.setTimeout(() => {
-      this.retryUnlockTimer = null;
-      if (this.session.getMode() === 'ENDLESS' && this.session.getSnapshot().livesRemaining <= 0) {
-        this.startEndlessRun();
-      } else {
-        this.session.retryCurrentRoom();
-      }
-      this.syncOverlays();
-    }, BALANCE.scoring.instantRetryMs);
+    if (this.session.getMode() === 'ENDLESS' && this.session.getSnapshot().livesRemaining <= 0) {
+      this.startEndlessRun();
+    } else {
+      this.session.retryCurrentRoom();
+    }
+    this.feedback.triggerResetPulse('#00f5d4');
+    this.syncOverlays();
   }
 
   private startEndlessRun(): void {
@@ -1048,9 +983,7 @@ export class GameApp {
       reducedMotion: s.reducedMotion,
     });
 
-    this.btnSound.textContent = s.sfxEnabled ? '🔊' : '🔇';
-    this.btnSound.classList.toggle('is-off', !s.sfxEnabled);
-    this.btnHaptics.classList.toggle('is-off', !s.hapticsEnabled);
+    this.hudView.setAudioState(s.sfxEnabled, s.hapticsEnabled);
   }
 
   private applyLocalizedStaticLabels(): void {
@@ -1061,149 +994,26 @@ export class GameApp {
         el.textContent = this.i18n.t(key);
       }
     }
-    this.btnSound.title = this.i18n.t('hud.soundToggle');
-    this.btnHaptics.title = this.i18n.t('hud.hapticsToggle');
-    this.btnPause.title = this.i18n.t('hud.pause');
-    this.hudCharges.title = this.i18n.t('hud.flashCharges');
+    this.hudView.applyLabels(this.i18n);
     this.errorBoundary.render(this.i18n);
   }
 
   private renderChaptersModal(): void {
-    this.chapterTabs.innerHTML = CHAPTER_META.map(
-      (c) => `
-        <button type="button" class="btn-secondary" style="padding:6px; min-height:34px; font-size:11px; ${
-          this.selectedChapter === c.chapter ? `border-color:${c.accentColor}; color:${c.accentColor};` : ''
-        }" data-select-chapter="${c.chapter}">${this.i18n.t('chapters.tab', { n: c.chapter })}</button>
-      `,
-    ).join('');
-
-    const startIdx = CHAPTER_META.filter((c) => c.chapter < this.selectedChapter).reduce(
-      (sum, c) => sum + c.roomCount,
-      0,
+    this.chaptersModal.render(
+      this.selectedChapter,
+      this.campaignLevels,
+      this.saveData,
+      this.i18n,
     );
-    const meta = CHAPTER_META.find((c) => c.chapter === this.selectedChapter);
-    const count = meta?.roomCount ?? 10;
-
-    let cellsHtml = '';
-    for (let i = 0; i < count; i++) {
-      const globalIdx = startIdx + i;
-      const lvl = this.campaignLevels[globalIdx];
-      if (!lvl) continue;
-      const unlocked = globalIdx <= this.saveData.progression.highestUnlockedRoomIndex;
-      const rec = this.saveData.progression.roomRecords[lvl.id];
-      const starsStr = rec && rec.stars > 0 ? '★'.repeat(rec.stars) : '☆☆☆';
-      cellsHtml += `
-        <button type="button" class="vault-cell ${unlocked ? '' : 'locked'} ${
-          rec?.phantom ? 'phantom' : ''
-        }" ${unlocked ? '' : 'disabled'} data-launch-room="${globalIdx}">
-          <span>${lvl.isBoss ? '👑 ' : ''}${this.i18n.formatNumber(i + 1)}</span>
-          <span class="vault-cell-stars">${unlocked ? starsStr : '🔒'}</span>
-        </button>
-      `;
-    }
-    this.vaultGrid.innerHTML = cellsHtml;
   }
 
   private renderGearModal(): void {
-    const rank = computeMasteryRank(this.saveData.progression.xp);
-    this.gearRank.innerHTML = `
-      <span>${this.i18n.t('menu.statsRank', { level: rank.level, title: rank.title })}</span>
-      <span class="gold">💎 ${this.i18n.formatNumber(this.saveData.progression.diamondsBalance)}</span>
-    `;
-
-    if (this.activeGearTab === 'cosmetics') {
-      this.gearList.innerHTML = COSMETICS.map((item) => {
-        const unlocked = this.saveData.cosmetics.unlockedIds.includes(item.id);
-        const equipped =
-          this.saveData.cosmetics.equippedTrailId === item.id ||
-          this.saveData.cosmetics.equippedSkinId === item.id ||
-          this.saveData.cosmetics.equippedThemeId === item.id;
-
-        const btnLabel = equipped
-          ? this.i18n.t('gear.equipped')
-          : unlocked
-            ? this.i18n.t('gear.equip')
-            : this.i18n.t('gear.buy', { price: item.priceDiamonds });
-
-        return `
-          <div class="list-item ${unlocked ? 'unlocked' : ''}">
-            <div>
-              <span class="swatch" style="background:${item.primaryColor}"></span>
-              <strong>${this.i18n.t(`cosmetic.${item.id}`)}</strong>
-              <small>${this.i18n.t(`gear.category.${item.category}`)}</small>
-            </div>
-            <button type="button" class="btn-secondary toggle-pill ${equipped ? 'is-on' : ''}" ${
-              equipped ? 'disabled' : ''
-            } data-cosmetic-id="${item.id}">${btnLabel}</button>
-          </div>
-        `;
-      }).join('');
-    } else {
-      const goalsHtml = this.sessionGoals
-        .map(
-          (g) => `
-          <div class="list-item ${g.claimed ? 'unlocked' : ''}">
-            <div>
-              <strong>${this.i18n.t(`goal.${g.id}`)}</strong>
-              <small>${this.i18n.t('gear.goalSub', { reward: g.rewardDiamonds })}</small>
-            </div>
-            <span class="cyan">${this.i18n.formatNumber(g.progress)}/${this.i18n.formatNumber(g.target)}</span>
-          </div>
-        `,
-        )
-        .join('');
-
-      const achHtml = ACHIEVEMENTS.map((a) => {
-        const done = this.saveData.achievements[a.id] !== undefined;
-        return `
-          <div class="list-item ${done ? 'unlocked' : ''}">
-            <div>
-              <strong>${done ? '🏆 ' : '⬜ '}${this.i18n.t(`ach.${a.id}.title`)}</strong>
-              <small>${this.i18n.t(`ach.${a.id}.desc`)}</small>
-            </div>
-            <span class="${done ? 'cyan' : ''}">+${this.i18n.formatNumber(a.rewardDiamonds)} 💎</span>
-          </div>
-        `;
-      }).join('');
-
-      this.gearList.innerHTML = goalsHtml + achHtml;
-    }
-  }
-
-  private syncHud(snap: ReturnType<SessionController['getSnapshot']>): void {
-    const idxStr = this.i18n.formatNumber(String(snap.levelIndex + 1).padStart(2, '0'));
-    const totalStr = this.i18n.formatNumber(String(snap.totalLevels).padStart(2, '0'));
-    const key =
-      snap.mode === 'DAILY'
-        ? 'hud.daily'
-        : snap.mode === 'ENDLESS'
-          ? 'hud.endless'
-          : snap.mode === 'CHALLENGE'
-            ? 'hud.ghost'
-            : 'hud.vault';
-    this.hudRoom.textContent = this.i18n.t(key, { n: idxStr, total: totalStr });
-
-    if (Number.isFinite(snap.maxLives)) {
-      this.hudLives.classList.remove('hidden');
-      this.hudLives.textContent = `♥ ${this.i18n.formatNumber(snap.livesRemaining)}`;
-    } else {
-      this.hudLives.classList.add('hidden');
-    }
-
-    if (this.hudCharges.childElementCount !== snap.maxFlashCharges) {
-      this.hudCharges.innerHTML = Array.from({ length: snap.maxFlashCharges })
-        .map(() => '<span class="charge-pip"></span>')
-        .join('');
-    }
-    const pips = this.hudCharges.children;
-    for (let i = 0; i < pips.length; i++) {
-      pips[i]?.classList.toggle('active', i < snap.flashCharges);
-    }
-
-    const showFuse = snap.state === 'SCAN' || snap.state === 'BLACKOUT_DRAW';
-    this.fuseWrap.style.opacity = showFuse ? '1' : '0';
-    this.fuseFill.style.transform = `scaleX(${snap.fuseRatio.toFixed(3)})`;
-    this.fuseMult.textContent = `${this.i18n.formatNumber(snap.fuseMultiplier.toFixed(1))}x`;
+    this.gearModal.render(
+      this.activeGearTab,
+      this.saveData,
+      this.sessionGoals,
+      this.i18n,
+    );
   }
 
   private syncOverlays(): void {
@@ -1230,34 +1040,12 @@ export class GameApp {
     );
     this.screenEndlessChoice.classList.toggle('hidden', !this.endlessPendingExtract);
 
-    this.btnPause.disabled =
-      s === 'MENU' || s === 'RUN_FAILED' || s === 'ROOM_CLEAR' || s === 'RUN_VICTORY';
-    this.btnPause.style.opacity = this.btnPause.disabled ? '0.35' : '1';
+    this.hudView.setPausedDisabled(
+      s === 'MENU' || s === 'RUN_FAILED' || s === 'ROOM_CLEAR' || s === 'RUN_VICTORY',
+    );
 
     if (isMenu) {
-      const rank = computeMasteryRank(this.saveData.progression.xp);
-      const stars = countTotalCampaignStars(this.saveData);
-      const todayUtc = this.timeService.getTodayUtcDate();
-      const dailyDone = this.saveData.daily.completedUtcDates.includes(todayUtc);
-      const endlessUnlocked = this.saveData.progression.highestUnlockedRoomIndex >= 10;
-
-      this.menuStats.innerHTML = `
-        <span class="cyan">${this.i18n.t('menu.statsRank', { level: rank.level, title: rank.title })}</span>
-        <span>★ ${this.i18n.formatNumber(stars)}</span>
-        <span class="gold">💎 ${this.i18n.formatNumber(this.saveData.progression.diamondsBalance)}</span>
-        <span>🔥 ${this.i18n.formatNumber(this.saveData.daily.currentStreak)} (🛡${this.i18n.formatNumber(this.saveData.daily.streakShields)})</span>
-      `;
-      this.btnDaily.textContent = this.i18n.t(
-        dailyDone ? 'menu.dailyVaultDone' : 'menu.dailyVault',
-        { date: todayUtc },
-      );
-      this.btnEndless.disabled = !endlessUnlocked;
-      this.btnEndless.textContent = endlessUnlocked
-        ? this.i18n.t('menu.endless', { best: this.saveData.progression.endlessBestRooms })
-        : this.i18n.t('menu.endlessLocked', {
-            progress: Math.min(10, this.saveData.progression.highestUnlockedRoomIndex),
-          });
-
+      this.menuView.render(this.saveData, this.timeService.getTodayUtcDate(), this.i18n);
       if (this.activeMenuSubScreen === 'chapters') this.renderChaptersModal();
       if (this.activeMenuSubScreen === 'gear') this.renderGearModal();
       if (this.activeMenuSubScreen === 'settings') {
@@ -1265,44 +1053,16 @@ export class GameApp {
       }
     }
 
-    if (s === 'RUN_FAILED' && snap.lastResult) {
-      this.failTitle.textContent = this.i18n.t(`fail.${snap.lastResult.status}`);
-      this.failSub.textContent =
-        Number.isFinite(snap.maxLives) && snap.livesRemaining <= 0
-          ? this.i18n.t('fail.subNoLives')
-          : this.i18n.t('fail.subDefault');
-      this.btnAssist.classList.toggle('hidden', !snap.assistAvailable);
+    if (s === 'RUN_FAILED') {
+      this.resultsView.renderFail(snap, this.i18n);
     }
 
     if (this.endlessPendingExtract) {
-      this.endlessSummary.textContent = this.i18n.t('endless.summary', {
-        loot: this.endlessLootBank,
-        rooms: this.endlessClearedInRun,
-      });
+      this.resultsView.renderEndlessChoice(this.endlessLootBank, this.endlessClearedInRun, this.i18n);
     }
 
-    if ((s === 'ROOM_CLEAR' || s === 'RUN_VICTORY') && snap.lastResult && !this.endlessPendingExtract) {
-      const r = snap.lastResult;
-      const isFinal =
-        s === 'RUN_VICTORY' || (snap.mode !== 'ENDLESS' && snap.levelIndex + 1 >= snap.totalLevels);
-      this.clearTitle.textContent = this.i18n.t(
-        isFinal ? 'clear.heistComplete' : 'clear.title',
-      );
-      this.clearStars.textContent = '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars);
-      this.phantomBadge.classList.toggle('hidden', !r.isPhantomRank);
-      this.nextBtn.textContent = this.i18n.t(
-        isFinal ? 'clear.playAgain' : 'clear.nextVault',
-      );
-
-      const b = r.scoreBreakdown;
-      this.scoreLines.innerHTML = `
-        <span>${this.i18n.t('clear.baseVault')}</span><span class="val">+${this.i18n.formatNumber(b.base)}</span>
-        <span>${this.i18n.t('clear.diamonds')}</span><span class="val">+${this.i18n.formatNumber(b.diamonds)}</span>
-        <span>${this.i18n.t('clear.graze')}</span><span class="val">+${this.i18n.formatNumber(b.graze)}</span>
-        <span>${this.i18n.t('clear.efficiency')}</span><span class="val">+${this.i18n.formatNumber(b.efficiency)}</span>
-        <span>${this.i18n.t('clear.multipliers')}</span><span class="val">${this.i18n.formatNumber(b.fuseMultiplier)}x × ${this.i18n.formatNumber(b.noPeekMultiplier)}x</span>
-        <span class="total-row">${this.i18n.t('clear.total')}</span><span class="val total-row">${this.i18n.formatNumber(b.total)}</span>
-      `;
+    if ((s === 'ROOM_CLEAR' || s === 'RUN_VICTORY') && !this.endlessPendingExtract) {
+      this.resultsView.renderClear(snap, s === 'RUN_VICTORY', this.i18n);
     }
   }
 

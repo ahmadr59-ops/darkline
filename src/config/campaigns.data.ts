@@ -1,4 +1,5 @@
 import type { LevelDefinition } from '../core/types';
+import type { AtmosphereMotif } from './art-direction.config';
 import { BALANCE } from './balance.config';
 import { ONBOARDING_LEVELS } from './onboarding.levels';
 
@@ -7,15 +8,59 @@ export interface ChapterMeta {
   readonly id: string;
   readonly roomCount: number;
   readonly accentColor: string;
+  readonly atmosphereMotif: AtmosphereMotif;
+  readonly moodTag: string;
 }
 
 export const CHAPTER_META: readonly ChapterMeta[] = [
-  { chapter: 1, id: 'vault-entry', roomCount: 10, accentColor: '#00f5d4' },
-  { chapter: 2, id: 'patrol-district', roomCount: 15, accentColor: '#38bdf8' },
-  { chapter: 3, id: 'pulse-grid', roomCount: 15, accentColor: '#f472b6' },
-  { chapter: 4, id: 'lockdown-sector', roomCount: 15, accentColor: '#34d399' },
-  { chapter: 5, id: 'warp-vaults', roomCount: 15, accentColor: '#c084fc' },
-  { chapter: 6, id: 'phantom-citadel', roomCount: 15, accentColor: '#ffd166' },
+  {
+    chapter: 1,
+    id: 'vault-entry',
+    roomCount: 10,
+    accentColor: '#00f5d4',
+    atmosphereMotif: 'monolith',
+    moodTag: 'Tactile Obsidian & Cyan Glass',
+  },
+  {
+    chapter: 2,
+    id: 'patrol-district',
+    roomCount: 15,
+    accentColor: '#38bdf8',
+    atmosphereMotif: 'radar',
+    moodTag: 'Glacial Cobalt & Sweep Optics',
+  },
+  {
+    chapter: 3,
+    id: 'pulse-grid',
+    roomCount: 15,
+    accentColor: '#f472b6',
+    atmosphereMotif: 'hex_pulse',
+    moodTag: 'Velvet Plum & Resonator Lattice',
+  },
+  {
+    chapter: 4,
+    id: 'lockdown-sector',
+    roomCount: 15,
+    accentColor: '#34d399',
+    atmosphereMotif: 'bulkhead',
+    moodTag: 'Deep Jade & Vault Bulkheads',
+  },
+  {
+    chapter: 5,
+    id: 'warp-vaults',
+    roomCount: 15,
+    accentColor: '#c084fc',
+    atmosphereMotif: 'prism_warp',
+    moodTag: 'Astral Indigo & Refracted Prisms',
+  },
+  {
+    chapter: 6,
+    id: 'phantom-citadel',
+    roomCount: 15,
+    accentColor: '#ffd166',
+    atmosphereMotif: 'citadel',
+    moodTag: 'Burnished Obsidian & Gilded Amber',
+  },
 ];
 
 export const CHAPTER_1_HANDCRAFTED: readonly LevelDefinition[] = [
