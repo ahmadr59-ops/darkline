@@ -1,28 +1,25 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:path';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 const rootDir = process.cwd();
-const distDir = pathJoin(rootDir, 'dist');
-
-function pathJoin(...parts) {
-  return parts.join('\\');
-}
+const distDir = path.join(rootDir, 'dist');
 
 function runGit(cwd, args) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' }).trim();
 }
 
-if (!fs.existsSync(pathJoin(distDir, 'index.html'))) {
+if (!fs.existsSync(path.join(distDir, 'index.html'))) {
   throw new Error('dist/index.html not found. Run npm.cmd run build first.');
 }
 
 const originUrl = runGit(rootDir, ['remote', 'get-url', 'origin']);
-const tempDir = fs.mkdtempSync(pathJoin(os.tmpdir(), 'darkline-gh-pages-'));
+const tempDir = fs.mkdtempSync(path.join(tmpdir(), 'darkline-gh-pages-'));
 
 try {
   fs.cpSync(distDir, tempDir, { recursive: true });
-  fs.writeFileSync(pathJoin(tempDir, '.nojekyll'), '');
+  fs.writeFileSync(path.join(tempDir, '.nojekyll'), '');
 
   runGit(tempDir, ['init', '-b', 'gh-pages']);
   runGit(tempDir, ['config', 'user.name', 'ahmadr59-ops']);
